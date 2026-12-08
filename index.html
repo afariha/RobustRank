@@ -14,15 +14,14 @@
 <div class="app">
   <header class="top">
     <h1 class="brand">Robust<span>Rank</span></h1>
-    <p class="about">Rankings can change a lot depending on which data you use, such as which years or 
-      groups. An exact ranking is often fuzzy and easily breaks. RobustRank groups the entities into
-      tiers that stay the same across most of the data choices (contexts) you pick. Tiers are less detailed than
-      an exact ranking, but you can trust them more.</p>
+    <p class="about">Rankings can change a lot with the data you use, such as the years or groups, so an exact
+      ranking is often fuzzy and often does not hold. RobustRank groups the items into tiers that hold across most
+      contexts. Tiers are less detailed, but more trustworthy.</p>
     <button id="guideBtn" class="guide-btn" title="Take a short tour of the app">Guide</button>
   </header>
 
   <div class="layout">
-    <!-- left column: data, ranking function, tolerance parameters -->
+    <!-- left column: data, ranking function, system parameters -->
     <div class="left">
       <section class="panel" id="panelA">
         <header><h2>Data</h2></header>
@@ -41,29 +40,29 @@
       </section>
 
       <section class="panel" id="panelC">
-        <header><h2>Tolerance parameters</h2></header>
+        <header><h2>System parameters</h2></header>
         <div class="tol">
-          <div class="tol-name">Minimum robustness</div>
-          <div class="tol-desc">fraction of contexts where the ranking must hold</div>
+          <div class="tol-name">Min. robustness, &theta;</div>
+          <div class="tol-desc">fraction of contexts where the tiers must hold</div>
           <div class="tol-row"><input type="range" id="minRobustness" min="0" max="100" step="5"><output></output></div>
         </div>
         <div class="tol">
-          <div class="tol-name">Borderline entities per tier</div>
-          <div class="tol-desc">fraction of a tier's entities that may cross a tier boundary</div>
+          <div class="tol-name">Crossers, &alpha;</div>
+          <div class="tol-desc">fraction of a tier's items that may cross</div>
           <div class="tol-row"><input type="range" id="borderline" min="0" max="100" step="5"><output></output></div>
         </div>
         <div class="tol">
-          <div class="tol-name">Crossing frequency</div>
-          <div class="tol-desc">fraction of contexts an entity may cross a tier boundary</div>
+          <div class="tol-name">Crossing frequency, &beta;</div>
+          <div class="tol-desc">fraction of contexts where an item may cross</div>
           <div class="tol-row"><input type="range" id="crossing" min="0" max="100" step="5"><output></output></div>
         </div>
         <div class="tol">
-          <div class="tol-name">Penalty-free tier size</div>
-          <div class="tol-desc">tiers with at most this many entities are not penalized</div>
+          <div class="tol-name">Penalty-free size, &tau;</div>
+          <div class="tol-desc">tiers up to this size are not penalized</div>
           <div class="tol-row"><input type="range" id="tau" min="1" max="30" step="1"><output></output></div>
         </div>
       </section>
-      <button id="run" class="run">Rank robustly</button>
+      <button id="run" class="run">Find Robust Tiered Ranking</button>
     </div>
 
     <!-- right: context specification, robust ranking, where it holds -->
@@ -78,7 +77,7 @@
 
       <div class="bottom">
         <section class="panel" id="panelE">
-          <header><h2>Robust ranking</h2><button id="pin" class="pin" aria-pressed="false" disabled title="Pin this ranking to keep it fixed while you tune the tolerance parameters" aria-label="Pin ranking"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></button></header>
+          <header><h2>Robust ranking</h2><button id="pin" class="pin" aria-pressed="false" disabled title="Pin this ranking to keep it fixed while you tune the system parameters" aria-label="Pin ranking"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></button></header>
           <div id="result" class="result"></div>
           <div class="arrows-legend"><span><b class="up">&uarr;</b> crosses into the tier above</span><span><b class="down">&darr;</b> crosses into the tier below</span><span><b class="exc">&varr;</b> crosses both ways</span></div>
         </section>

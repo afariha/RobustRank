@@ -58,8 +58,8 @@
     about: 'Faculty papers at top CS venues, per department and year',
     attributes: ['Year', 'Window', 'Venue tier', 'Area'],
     // top-k by adjusted publications 2011-2024, among US departments or worldwide
-    entitySets: [60, 100, 200].map(k => ({ id: `us-${k}`, label: `top ${k} US CS departments` }))
-      .concat([60, 80, 100, 500].map(k => ({ id: `world-${k}`, label: `top ${k} CS departments worldwide` }))),
+    entitySets: [60, 100, 200].map(k => ({ id: `us-${k}`, label: `top ${k} US universities` }))
+      .concat([60, 80, 100, 500].map(k => ({ id: `world-${k}`, label: `top ${k} universities worldwide` }))),
     defaultEntitySet: 'us-60',
     functions: [
       { id: 'csr', name: 'CSRankings score', dir: 'DESC' },
@@ -84,7 +84,7 @@
     // label shown in panel A; says "all n" when the data has fewer departments than requested
     setLabel(P, set) {
       const n = this.entities(P, set.id).length, [scope, k] = set.id.split('-');
-      return n < +k ? `all ${n} ${scope === 'us' ? 'US CS departments' : 'CS departments worldwide'}` : set.label;
+      return n < +k ? `all ${n} ${scope === 'us' ? 'US universities' : 'universities worldwide'}` : set.label;
     },
     entities(P, set) {
       const [scope, k] = String(set).split('-');
@@ -97,7 +97,7 @@
     axes(P) {
       return [
         { id: 'window', name: 'Window', values: CSR_WINDOWS.map(w => `${w} years`), short: CSR_WINDOWS.map(w => `${w} yr`), all: false, raw: CSR_WINDOWS },
-        { id: 'venue', name: 'Venue tier', values: ['Top-tier only', 'Next-tier only', 'Top + next tier'], short: ['Top', 'Next', 'Top+next'], all: false },
+        { id: 'venue', name: 'Venue tier', values: ['High only', 'Medium only', 'High + medium'], short: ['High', 'Med', 'High+med'], all: false },
         { id: 'area', name: 'Area', values: P.areaTitles, short: P.areaTitles, all: true },
       ];
     },

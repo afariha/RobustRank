@@ -64,7 +64,7 @@
       ? `<select id="entitySet">${ds.entitySets.map(s => `<option value="${s.id}"${s.id === spec.entitySet ? ' selected' : ''}>${esc(ds.setLabel ? ds.setLabel(P, s) : s.label)}</option>`).join('')}</select>`
       : esc(ds.entitySets[0].label);
     $('dsAbout').textContent = ds.about || '';
-    $('dataProps').innerHTML = `<dt>Entities</dt><dd>${ents}</dd><dt>Year range</dt><dd>${y0} to ${y1}</dd>` +
+    $('dataProps').innerHTML = `<dt>Items</dt><dd>${ents}</dd><dt>Year range</dt><dd>${y0} to ${y1}</dd>` +
       `<dt>Attributes</dt><dd>${ds.attributes.join(', ')}</dd><dt>#rows</dt><dd>${fmt(P.totalRows)}</dd>`;
     const es = $('entitySet');
     if (es) es.addEventListener('change', () => {
@@ -231,7 +231,7 @@
   function setPinned(on) {
     pinned = on;
     $('pin').setAttribute('aria-pressed', on);
-    $('pin').title = on ? 'Pinned: tolerance changes keep these tiers. Click to unpin.' : 'Pin this ranking to keep it fixed while you tune the tolerance parameters';
+    $('pin').title = on ? 'Pinned: parameter changes keep these tiers. Click to unpin.' : 'Pin this ranking to keep it fixed while you tune the system parameters';
     $('pin').setAttribute('aria-label', on ? 'Unpin ranking' : 'Pin ranking');
     // minimum robustness and penalty-free tier size only steer the search, so they do nothing for pinned tiers
     ['minRobustness', 'tau'].forEach(id => { $(id).disabled = on; $(id).closest('.tol').classList.toggle('off', on); });
@@ -255,7 +255,7 @@
     dirty = false;
     if (rk.kept.length < 2) {
       last = null; setPinned(false); updateRun();
-      $('result').innerHTML = `<div class="empty">Fewer than two entities have data in every context.</div>`;
+      $('result').innerHTML = `<div class="empty">Fewer than two items have data in every context.</div>`;
       $('grid').innerHTML = '';
       return;
     }
@@ -277,7 +277,7 @@
     busy = true; updateRun(); $('run').textContent = label;
     worker.onmessage = (ev) => {
       if (id !== runId) return;
-      busy = false; $('run').textContent = 'Rank robustly'; updateRun();
+      busy = false; $('run').textContent = 'Find Robust Tiered Ranking'; updateRun();
       done(ev.data);
       $('panelE').classList.remove('stale'); $('panelF').classList.remove('stale');
       renderResult(); renderGrid();
@@ -290,7 +290,7 @@
     const { ds, P, rk, res } = last;
     const name = (i) => ds.shortName(P, rk.kept[i]), full = (i) => ds.entityName(P, rk.kept[i]);
     let html = `<div class="summary"><span>Holds in <b>${res.held} of ${res.C}</b> contexts (${pct(res.held, res.C)}%)</span>` +
-      `<span class="order-note">Entities within a tier are ordered alphabetically</span></div>`;
+      `<span class="order-note">Items within a tier are ordered alphabetically</span></div>`;
     if (rk.excluded.length) html += `<div class="note">Not ranked (no data in some contexts): ${rk.excluded.map(e => esc(ds.shortName(P, e))).join(', ')}</div>`;
     if (!pinned && res.held < Math.ceil(last.spec.minRobustness * res.C - 1e-9)) html += `<div class="note">No tiering reaches the minimum robustness except a single tier.</div>`;
     html += '<div class="tiers">';
@@ -335,7 +335,7 @@
     }
     html += '</table>';
     const n = (s) => res.status.filter(x => x === s).length;
-    html += `<div class="flegend"><div><b class="up">✓</b>holds (${n('G')}/${res.C})</div><div><b class="exc">↕</b>holds with crossings (${n('Y')}/${res.C})</div><div><b class="down">×</b>breaks (${n('R')}/${res.C})</div></div>`;
+    html += `<div class="flegend"><div><b class="up">✓</b>holds (${n('G')}/${res.C})</div><div><b class="exc">↕</b>holds with crossings (${n('Y')}/${res.C})</div><div><b class="down">×</b>does not hold (${n('R')}/${res.C})</div></div>`;
     $('grid').innerHTML = html;
     $('grid').querySelectorAll('td.c').forEach(td => {
       td.addEventListener('mouseenter', (e) => showTip(e, +td.dataset.k));
