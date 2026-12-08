@@ -6,17 +6,13 @@
 //   - in each context, at most floor(borderline * tier size) entities of a tier cross (which entities cross may
 //     differ from context to context),
 //   - each entity crosses in at most floor(crossing * #contexts) of the holding contexts.
-// Entities that cross in some holding context are "borderline" and get arrows in the UI.
+// Entities that cross in some holding context are crossers and get arrows in the UI.
 // Robustness = held contexts / all contexts.
 // Informativeness = #tiers - sum of tier penalties, where a tier with at most tau entities costs nothing and a
-// larger tier costs (size - tau)^2. Goal: the tiering with the most tiers and robustness >= minRobustness,
-// ties broken by the highest informativeness.
-// Splitting a tier never raises the penalty, so every boundary that keeps the robustness raises informativeness.
-// Tier finder (greedy): order the entities by a reference order and start with a single tier. In each step, add the
-// tier boundary that most raises informativeness (ties: keeps the most contexts holding, then the most holding
-// strictly) while robustness stays >= minimum; stop when every boundary would drop robustness below the minimum.
-// The greedy runs from several reference orders (median rank, mean rank, and each context's own ranking) and the
-// result with the most tiers wins (ties: more informative, then more held, then more strictly held).
+// larger tier costs (size - tau)^2.
+// Tier finder (Algorithm 1 of the paper): for each seed (the median-rank order and each context's own ranking),
+// start with a single tier, walk down the seed, and keep each boundary if robustness stays >= minimum; return the
+// most informative of the per-seed results.
 
 const penalty = (size, tau) => size > tau ? (size - tau) ** 2 : 0;
 function informativeness(b, tau) {
@@ -62,46 +58,30 @@ function evaluate(orders, seq, cuts, borderline, crossing) {
   return { held, strict, status, jumpers, b };
 }
 
-function greedySearch(orders, seq, minRob, borderline, crossing, tau) {
-  const n = seq.length, C = orders.length, need = Math.ceil(minRob * C - 1e-9);
+// single pass (Algorithm 1): walk down the seed and keep each boundary that keeps robustness >= minimum
+function passSearch(orders, seq, minRob, borderline, crossing) {
+  const n = seq.length, need = Math.ceil(minRob * orders.length - 1e-9);
   const cuts = [];
-  for (;;) {
-    let best = null;
-    for (let j = 1; j < n; j++) {
-      if (cuts.includes(j)) continue;
-      const r = evaluate(orders, seq, cuts.concat([j]), borderline, crossing);
-      if (r.held < need) continue;
-      const I = informativeness(r.b, tau);
-      if (!best || I > best.I || (I === best.I && (r.held > best.r.held || (r.held === best.r.held && r.strict > best.r.strict)))) best = { j, r, I };
-    }
-    if (!best) break;
-    cuts.push(best.j);
-  }
+  for (let j = 1; j < n; j++)
+    if (evaluate(orders, seq, cuts.concat([j]), borderline, crossing).held >= need) cuts.push(j);
   return cuts;
 }
 
+// Algorithm 1: seeds are the median-rank order and each context's ranking; every seed runs; highest informativeness wins
 function search({ orders, minRobustness, borderline, crossing, tau = Infinity }) {
-  const C = orders.length, n = orders[0].length;
+  const n = orders[0].length;
   const mean = new Float64Array(n), ranks = Array.from({ length: n }, () => []);
   for (const ord of orders) ord.forEach((e, p) => { mean[e] += p; ranks[e].push(p); });
   const med = ranks.map(r => r.sort((a, b) => a - b)[r.length >> 1]);
-  const starts = [['median rank', [...Array(n).keys()].sort((a, b) => med[a] - med[b] || mean[a] - mean[b] || a - b)],
-                  ['mean rank', [...Array(n).keys()].sort((a, b) => mean[a] - mean[b] || a - b)]]
+  const starts = [['median rank', [...Array(n).keys()].sort((a, b) => med[a] - med[b] || mean[a] - mean[b] || a - b)]]
     .concat(orders.map((o, c) => [`ranking in context ${c + 1}`, o]));
-  const tiers = (x) => x.r.b.length - 1;
-  const better = (a, b) => !b || tiers(a) > tiers(b) || (tiers(a) === tiers(b) && (a.I > b.I || (a.I === b.I &&
-    (a.r.held > b.r.held || (a.r.held === b.r.held && a.r.strict > b.r.strict)))));
-  // the median-rank start always runs; further starts run while the time budget lasts (keeps large inputs interactive)
-  const t0 = Date.now(), timeCap = 4000;
-  let best = null, capped = false;
+  let best = null;
   for (const [name, seq] of starts) {
-    if (best && Date.now() - t0 > timeCap) { capped = true; break; }
-    const cuts = greedySearch(orders, seq, minRobustness, borderline, crossing, tau);
-    const r = evaluate(orders, seq, cuts, borderline, crossing);
-    const cand = { seq, I: informativeness(r.b, tau), r, method: 'greedy from ' + name };
-    if (better(cand, best)) best = cand;
+    const r = evaluate(orders, seq, passSearch(orders, seq, minRobustness, borderline, crossing), borderline, crossing);
+    const I = informativeness(r.b, tau);
+    if (!best || I > best.I) best = { seq, I, r, method: 'Algorithm 1 from ' + name };
   }
-  return { ...describe(orders, best.seq, best.r), informativeness: best.I, method: best.method, capped };
+  return { ...describe(orders, best.seq, best.r), informativeness: best.I, method: best.method };
 }
 
 // tiers, crossers, and per-context moves of tier boundaries r.b over the entity sequence seq
@@ -126,5 +106,5 @@ function evaluateFixed({ orders, tiers, borderline, crossing }) {
   return describe(orders, seq, evaluate(orders, seq, cuts, borderline, crossing));
 }
 
-if (typeof module !== 'undefined') module.exports = { search, evaluate, evaluateFixed, greedySearch, informativeness };
+if (typeof module !== 'undefined') module.exports = { search, evaluate, evaluateFixed, passSearch, informativeness };
 else self.onmessage = (ev) => self.postMessage(ev.data.tiers ? evaluateFixed(ev.data) : search(ev.data));
