@@ -1,13 +1,7 @@
-// Dataset adapters. Each adapter turns a compact JSON file (data/*.json, built by prep/build_data.py)
-// into: entity sets, ranking functions, context axes, one score per (entity, context), and support counts.
-//
-// A context is { year, v: [value index per axis] }; value index -1 means "All" (axis not filtered).
-// score(...) returns NaN when an entity has no data in a context; such entities are excluded (and listed).
-
 (function (root) {
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
-  // ------------------------------------------------------------------ CSRankings
+  // CSRankings
   const CSR_SHORT = {
     'Carnegie Mellon University': 'Carnegie Mellon', 'Univ. of Illinois at Urbana-Champaign': 'UIUC', 'Georgia Institute of Technology': 'Georgia Tech',
     'Univ. of California - San Diego': 'UC San Diego', 'Cornell University': 'Cornell', 'Massachusetts Inst. of Technology': 'MIT',
@@ -52,12 +46,11 @@
   const shortUni = (s) => CSR_SHORT[s] || s.replace(/^University of /, '').replace(/^Univ\. of /, '').replace(/ University$/, '')
     .replace(/Institute of Technology/, 'Tech').replace(/Inst\. of Technology/, 'Tech');
 
-  const CSR_WINDOWS = [3, 5, 8, 10];   // publication window lengths in years
+  const CSR_WINDOWS = [3, 5, 8, 10];
   const csrankings = {
     id: 'csrankings', name: 'CSRankings', file: 'data/csrankings.json',
     about: 'Faculty papers at top CS venues, per department and year',
     attributes: ['Year', 'Window', 'Venue tier', 'Area'],
-    // top-k by adjusted publications 2011-2024, among US departments or worldwide
     entitySets: [60, 100, 200].map(k => ({ id: `us-${k}`, label: `top ${k} US universities` }))
       .concat([60, 80, 100, 500].map(k => ({ id: `world-${k}`, label: `top ${k} universities worldwide` }))),
     defaultEntitySet: 'us-60',
@@ -75,20 +68,18 @@
     prepare(raw) {
       const Y0 = raw.years[0], NY = raw.years.length, A = raw.areas.length, E = raw.entities.length;
       const stride = NY + 1, idx = (e, a, t) => ((e * A + a) * 2 + t) * stride;
-      // prefix sums over years of adjusted pubs, raw pubs and data rows, per (entity, area, venue tier)
       const adj = new Float64Array(E * A * 2 * stride), cnt = new Float64Array(E * A * 2 * stride), rowsA = new Float64Array(E * A * 2 * stride);
       for (const [e, a, t, y, ad, r, n] of raw.cells) { const k = idx(e, a, t) + 1 + y - Y0; adj[k] += ad; cnt[k] += r; rowsA[k] += n; }
       for (const arr of [adj, cnt, rowsA]) for (let k = 0; k < E * A * 2; k++) for (let y = 1; y <= NY; y++) arr[k * stride + y] += arr[k * stride + y - 1];
       return { ...raw, Y0, NY, A, adj, cnt, rowsA, idx, stride };
     },
-    // label shown in panel A; says "all n" when the data has fewer departments than requested
     setLabel(P, set) {
       const n = this.entities(P, set.id).length, [scope, k] = set.id.split('-');
       return n < +k ? `all ${n} ${scope === 'us' ? 'US universities' : 'universities worldwide'}` : set.label;
     },
     entities(P, set) {
       const [scope, k] = String(set).split('-');
-      const all = range(0, P.entities.length - 1);   // entities are in worldwide order
+      const all = range(0, P.entities.length - 1);
       return (scope === 'us' ? all.filter(e => P.countries[e] === 'us') : all).slice(0, +k);
     },
     entityName(P, e) { return P.entities[e]; },
@@ -129,7 +120,7 @@
     possibleContexts(P) { return P.years.length * CSR_WINDOWS.length * (P.areas.length + 1) * 3; },
   };
 
-  // ------------------------------------------------------------------ shared: health scores
+  // health scores
   const HEALTH_FNS = [
     { id: 'hrs', name: 'Health Risk Score', dir: 'ASC' },
     { id: 'obese', name: 'Obesity rate', dir: 'ASC' },
@@ -152,7 +143,7 @@
     WV: 'West Virginia', WY: 'Wyoming',
   };
 
-  // ------------------------------------------------------------------ CDC BRFSS respondent microdata
+  // CDC BRFSS
   const BRFSS_AXES = [['sex', 'Sex'], ['age_group', 'Age group'], ['education', 'Education'], ['income', 'Income']];
   const brfss = {
     id: 'brfss', name: 'CDC BRFSS survey', file: 'data/brfss.json',
@@ -173,7 +164,6 @@
     yearRange(P) { return [P.years[0], P.years[P.years.length - 1]]; },
     axes(P) { return BRFSS_AXES.map(([id, name]) => ({ id, name, values: P.dims[id], short: P.dims[id], all: true })); },
     defaults: { years: [2011, 2018], fn: 'hrs', sel: { sex: [0, 1], age_group: [], education: [], income: [] }, tolerance: { minRobustness: 0.4 } },
-    // aggregate all entities for one context at once (cached), then read per entity
     agg(P, ctx) {
       const key = ctx.year + '|' + ctx.v.join(',');
       if (P.cache.has(key)) return P.cache.get(key);
@@ -201,7 +191,7 @@
     possibleContexts(P) { return P.years.length * BRFSS_AXES.reduce((m, [id]) => m * (P.dims[id].length + 1), 1); },
   };
 
-  // ------------------------------------------------------------------ CDC Nutrition, Physical Activity & Obesity (state estimates)
+  // CDC obesity estimates
   const npao = {
     id: 'npao', name: 'CDC obesity estimates', file: 'data/npao.json',
     about: 'CDC obesity and inactivity rates, per state and year',
@@ -213,7 +203,6 @@
       const val = new Map();
       for (const [s, y, g, ob, ow, ina] of raw.cells) val.set(`${s}|${y}|${g}`, [ob, ow, ina]);
       const rows = new Map(raw.rows.map(([y, g, n]) => [`${y}|${g}`, n]));
-      // value order: Total, Sex, Age, Education, Income, Race/Ethnicity
       const catOrder = ['Total', 'Sex', 'Age (years)', 'Education', 'Income', 'Race/Ethnicity'];
       const order = raw.groups.map((g, i) => i).sort((a, b) => catOrder.indexOf(raw.groups[a].category) - catOrder.indexOf(raw.groups[b].category) || a - b);
       return { ...raw, val, rowsMap: rows, order };
@@ -242,7 +231,7 @@
     possibleContexts(P) { return P.years.length * P.groups.length; },
   };
 
-  // ------------------------------------------------------------------ UN World Population Prospects: remaining life expectancy
+  // UN life expectancy
   const OECD = 'Australia,Austria,Belgium,Canada,Chile,Colombia,Costa Rica,Czechia,Denmark,Estonia,Finland,France,Germany,Greece,Hungary,Iceland,Ireland,Israel,Italy,Japan,South Korea,Latvia,Lithuania,Luxembourg,Mexico,Netherlands,New Zealand,Norway,Poland,Portugal,Slovakia,Slovenia,Spain,Sweden,Switzerland,Turkey,United Kingdom,United States'.split(',');
   const G20 = 'Argentina,Australia,Brazil,Canada,China,France,Germany,India,Indonesia,Italy,Japan,Mexico,Russia,Saudi Arabia,South Africa,South Korea,Turkey,United Kingdom,United States'.split(',');
   const EU27 = 'Austria,Belgium,Bulgaria,Croatia,Cyprus,Czechia,Denmark,Estonia,Finland,France,Germany,Greece,Hungary,Ireland,Italy,Latvia,Lithuania,Luxembourg,Malta,Netherlands,Poland,Portugal,Romania,Slovakia,Slovenia,Spain,Sweden'.split(',');
@@ -284,7 +273,7 @@
     possibleContexts(P) { return P.years.length * 2 * P.ages.length; },
   };
 
-  // ------------------------------------------------------------------ Eurostat unemployment rates
+  // Eurostat unemployment
   const eurostat = {
     id: 'eurostat', name: 'Eurostat unemployment', file: 'data/eurostat.json',
     about: 'Unemployment rates in Europe, per country, year, sex, and age',
@@ -319,12 +308,11 @@
     possibleContexts(P) { return P.years.length * P.sexes.length * P.ages.length; },
   };
 
-  // ------------------------------------------------------------------ contexts and rankings (shared)
-  // Values selected on each axis; an empty selection on an axis that allows All means [All] (-1).
+  // contexts and rankings
   function axisValues(ds, P, spec) {
     return ds.axes(P).map(ax => {
       const s = spec.sel[ax.id] || [];
-      const rank = ax.order ? new Map(ax.order.map((v, i) => [v, i])) : null;   // display order of the axis values
+      const rank = ax.order ? new Map(ax.order.map((v, i) => [v, i])) : null;
       const key = (v) => v === -1 ? -1 : rank ? rank.get(v) : v;
       return s.length ? s.slice().sort((a, b) => key(a) - key(b)) : (ax.all ? [-1] : []);
     });
@@ -337,7 +325,6 @@
     for (let y = spec.years[0]; y <= spec.years[1]; y++) for (const v of combos) out.push({ year: y, v });
     return out;
   }
-  // One ranking (entity positions in the entity list, best first) per context; entities missing anywhere are excluded.
   function rankings(ds, P, spec, ctxs) {
     const ents = ds.entities(P, spec.entitySet);
     const scores = ctxs.map(ctx => ents.map(e => ds.score(P, spec.fn, e, ctx)));

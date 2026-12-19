@@ -1,4 +1,3 @@
-// RobustRank UI: wires panels A-F to the dataset adapters (datasets.js) and the tier search (search.worker.js).
 (function () {
   const { DATASETS, axisValues, contexts, rankings } = window.RR;
   const $ = (id) => document.getElementById(id);
@@ -8,13 +7,12 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const DATA_VERSION = '2026-10-26b';   // bump when data/*.json changes
-  const loaded = new Map();   // dataset id -> prepared data
+  const loaded = new Map();
   let ds = null, P = null, spec = null, last = null, runId = 0;
   let worker = new Worker('js/search.worker.js'), busy = false, autoTimer = null;
-  // dirty: inputs changed since the last run; pinned: tolerance changes re-evaluate the shown tiers instead of searching
   let dirty = true, pinned = false, nContexts = 0;
 
-  // ---------------------------------------------------------------- tier colors (the mockup's blue-to-red scale)
+  // tier colors
   const TIER_COLORS = ['#2E6FBA', '#3A7FC0', '#3A8FB7', '#3A9F9B', '#3FA36B', '#7AA83E', '#B3A62E', '#E0A526', '#E07B26', '#D8673A', '#C8553D'];
   const hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   function tierColor(i, T) {
@@ -22,10 +20,10 @@
     const a = hex(TIER_COLORS[k]), b = hex(TIER_COLORS[k + 1]);
     return a.map((v, j) => Math.round(v + (b[j] - v) * f));
   }
-  const mix = (rgb, w) => `rgb(${rgb.map(v => Math.round(255 + (v - 255) * w)).join(',')})`;   // tint toward white
+  const mix = (rgb, w) => `rgb(${rgb.map(v => Math.round(255 + (v - 255) * w)).join(',')})`;
   const shade = (rgb, w) => `rgb(${rgb.map(v => Math.round(v * w)).join(',')})`;
 
-  // ---------------------------------------------------------------- panel A: data
+  // panel A: data
   DATASETS.forEach(d => $('dataset').add(new Option(d.name, d.id)));
   $('dataset').addEventListener('change', () => selectDataset($('dataset').value));
 
@@ -36,7 +34,6 @@
     $('grid').innerHTML = '';
     try {
       if (!loaded.has(id)) {
-        // the version query makes browsers fetch data files again after they change
         const res = await fetch(`${ds.file}?v=${DATA_VERSION}`, { cache: 'no-cache' });
         if (!res.ok) throw new Error(`${ds.file}: HTTP ${res.status}`);
         loaded.set(id, ds.prepare(await res.json()));
@@ -45,7 +42,7 @@
       if (ds.id === id) $('result').innerHTML = `<div class="empty">Could not load the data (${esc(err.message)}). Reload the page to try again.</div>`;
       return;
     }
-    if (ds.id !== id) return;   // another dataset was picked meanwhile
+    if (ds.id !== id) return;
     setPinned(false);
     P = loaded.get(id);
     const fn = ds.functions.find(f => f.id === ds.defaults.fn);
@@ -72,7 +69,7 @@
     });
   }
 
-  // ---------------------------------------------------------------- panel B: ranking function
+  // panel B: ranking function
   function renderFunction() {
     $('fn').innerHTML = ds.functions.map(f => `<option value="${f.id}"${f.id === spec.fn ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
     $('dir').value = spec.dir;
@@ -88,7 +85,7 @@
   });
   $('dir').addEventListener('change', () => { spec.dir = $('dir').value; changed(); });
 
-  // ---------------------------------------------------------------- panel C: tolerance parameters and penalty-free tier size
+  // panel C: system parameters
   const setFill = (inp) => inp.style.setProperty('--pct', `${(inp.value - inp.min) / (inp.max - inp.min) * 100}%`);
   ['minRobustness', 'borderline', 'crossing'].forEach(id => {
     const inp = $(id), out = inp.parentElement.querySelector('output');
@@ -106,7 +103,7 @@
     inp.parentElement.querySelector('output').textContent = inp.value; setFill(inp);
   }
 
-  // ---------------------------------------------------------------- panel D: context specification
+  // panel D: context specification
   let openMenu = null;
   document.addEventListener('click', (e) => { if (openMenu && !openMenu.contains(e.target)) closeMenu(); });
   function closeMenu() { if (openMenu) { openMenu.querySelector('.ms-menu')?.remove(); openMenu = null; } }
@@ -115,7 +112,6 @@
     const [y0, y1] = ds.yearRange(P), axes = ds.axes(P), vals = axisValues(ds, P, spec);
     const box = $('axes');
     box.innerHTML = '<div class="th">Axis</div><div class="th">Values</div><div class="th num">Count</div>';
-    // year: dual range slider over the data's full year range
     box.insertAdjacentHTML('beforeend', `<div>Year</div>
       <div class="yslider"><span class="bound">${y0}</span>
         <div class="dual"><div class="track"></div><div class="fill"></div>
@@ -133,7 +129,6 @@
       vl.textContent = spec.years[0]; vl.style.left = f(spec.years[0]) + '%';
       vh.textContent = spec.years[1]; vh.style.left = f(spec.years[1]) + '%';
       vh.style.display = spec.years[1] === spec.years[0] ? 'none' : '';
-      // keep the two labels apart when the thumbs are close
       const gap = f(spec.years[1]) - f(spec.years[0]);
       vl.style.transform = gap < 12 ? 'translateX(-85%)' : ''; vh.style.transform = gap < 12 ? 'translateX(-15%)' : '';
       $('yearCount').textContent = spec.years[1] - spec.years[0] + 1;
@@ -183,7 +178,6 @@
         spec.sel[ax.id] = [...s];
         const keep = openMenu;
         renderAxes(); changed();
-        // reopen the menu on the re-rendered box so several values can be picked in a row
         const boxes = $('axes').querySelectorAll('.ms'), idx = ds.axes(P).findIndex(a => a.id === ax.id);
         if (keep) { openMenu = boxes[idx]; openMenu.appendChild(menuFor(ax)); openMenu.querySelector('.ms-menu').scrollTop = menu.scrollTop; }
       });
@@ -209,9 +203,7 @@
     nContexts = n; updateRun();
   }
 
-  // ---------------------------------------------------------------- search
-  // every change reruns the search after a short pause, so dragging a slider does not start a search per step;
-  // with a pinned ranking, tolerance changes wait for "Rank robustly" and other changes unpin it
+  // search
   function changed(tolerance) {
     if (pinned && !tolerance) setPinned(false);
     dirty = true;
@@ -220,8 +212,6 @@
     clearTimeout(autoTimer);
     if (!pinned) autoTimer = setTimeout(run, 300);
   }
-  // nothing to gain from a run when the shown result already reflects the inputs;
-  // only a result that reflects the inputs can be pinned
   function updateRun() {
     $('run').disabled = busy || !nContexts || !dirty;
     $('pin').disabled = !last || (!pinned && (busy || dirty));
@@ -233,19 +223,17 @@
     $('pin').setAttribute('aria-pressed', on);
     $('pin').title = on ? 'Pinned: parameter changes keep these tiers. Click to unpin.' : 'Pin this ranking to keep it fixed while you tune the system parameters';
     $('pin').setAttribute('aria-label', on ? 'Unpin ranking' : 'Pin ranking');
-    // minimum robustness and penalty-free tier size only steer the search, so they do nothing for pinned tiers
     ['minRobustness', 'tau'].forEach(id => { $(id).disabled = on; $(id).closest('.tol').classList.toggle('off', on); });
     updateRun();
   }
   $('pin').addEventListener('click', () => {
     setPinned(!pinned);
-    if (!pinned && dirty) run();   // unpinning: search again if the tolerances moved meanwhile
+    if (!pinned && dirty) run();
     else if (last) renderResult();
   });
 
   function run() {
     clearTimeout(autoTimer);
-    // a newer search replaces one still running
     if (busy) { worker.terminate(); worker = new Worker('js/search.worker.js'); busy = false; }
     if (pinned && last) return evaluatePinned();
     const ctxs = contexts(ds, P, spec);
@@ -264,7 +252,6 @@
       (res) => { last = { ...snapshot, res }; setPinned(false); });
   }
 
-  // pinned: keep the shown tiers and contexts, and recompute only where they hold under the current tolerances
   function evaluatePinned() {
     const id = ++runId;
     dirty = false;
@@ -285,7 +272,7 @@
     worker.postMessage(msg);
   }
 
-  // ---------------------------------------------------------------- panel E: robust ranking
+  // panel E: robust ranking
   function renderResult() {
     const { ds, P, rk, res } = last;
     const name = (i) => ds.shortName(P, rk.kept[i]), full = (i) => ds.entityName(P, rk.kept[i]);
@@ -308,12 +295,12 @@
     $('result').innerHTML = html + '</div>';
   }
 
-  // ---------------------------------------------------------------- panel F: where this ranking holds
+  // panel F: where this ranking holds
   function renderGrid() {
     const { ds, P, spec, ctxs, rk, res } = last;
     const axes = ds.axes(P), vals = axisValues(ds, P, spec);
     const order = (ds.gridOrder || axes.map(a => a.id)).map(id => axes.findIndex(a => a.id === id)).filter(i => i >= 0);
-    const shown = order.filter(i => vals[i].length > 1);   // axes with one value are the same in every row
+    const shown = order.filter(i => vals[i].length > 1);
     let combos = [[]];
     for (const i of order) combos = combos.flatMap(c => vals[i].map(v => c.concat([[i, v]])));
     const years = []; for (let y = spec.years[0]; y <= spec.years[1]; y++) years.push(y);
@@ -344,7 +331,6 @@
     });
   }
 
-  // tooltip: the context's actual (untiered) ranking; lines mark the tier boundaries, arrows the entities outside their tier
   function showTip(e, k) {
     const { ds, P, rk, res } = last;
     const name = (i) => esc(ds.shortName(P, rk.kept[i]));
@@ -363,7 +349,6 @@
   }
   function moveTip(e) {
     const t = $('tip'), w = t.offsetWidth, h = t.offsetHeight;
-    // keep the tooltip on screen: flip to the left of / above the cursor when needed
     const x = e.clientX + 14 + w > window.innerWidth - 8 ? e.clientX - 14 - w : e.clientX + 14;
     const y = e.clientY + 16 + h > window.innerHeight - 8 ? Math.max(8, window.innerHeight - h - 8) : e.clientY + 16;
     t.style.left = Math.max(8, x) + 'px';

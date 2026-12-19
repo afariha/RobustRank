@@ -1,19 +1,3 @@
-// Robust tier search (runs in a Web Worker).
-//
-// Input: one ranking per context (entity indices, best first) over the same n entities.
-// A tiered ranking HOLDS in a context if every entity's position falls inside its tier's positions,
-// except entities that cross into the tier directly above or below, where
-//   - in each context, at most floor(borderline * tier size) entities of a tier cross (which entities cross may
-//     differ from context to context),
-//   - each entity crosses in at most floor(crossing * #contexts) of the holding contexts.
-// Entities that cross in some holding context are crossers and get arrows in the UI.
-// Robustness = held contexts / all contexts.
-// Informativeness = #tiers - sum of tier penalties, where a tier with at most tau entities costs nothing and a
-// larger tier costs (size - tau)^2.
-// Tier finder (Algorithm 1 of the paper): for each seed (the median-rank order and each context's own ranking),
-// start with a single tier, walk down the seed, and keep each boundary if robustness stays >= minimum; return the
-// most informative of the per-seed results.
-
 const penalty = (size, tau) => size > tau ? (size - tau) ** 2 : 0;
 function informativeness(b, tau) {
   let I = b.length - 1;
@@ -42,7 +26,6 @@ function evaluate(orders, seq, cuts, borderline, crossing) {
     if (!o.length) { status[c] = 'G'; strict++; }
     else if (!bad && per.every((k, t) => k <= caps[t])) cand.push(c);
   }
-  // excuse contexts with crossings, fewest crossing entities first, while every crossing entity has crossings left
   cand.sort((a, c) => out[a].length - out[c].length || a - c);
   const used = new Map(), jumpers = new Map();
   for (const c of cand) {
@@ -58,7 +41,6 @@ function evaluate(orders, seq, cuts, borderline, crossing) {
   return { held, strict, status, jumpers, b };
 }
 
-// single pass (Algorithm 1): walk down the seed and keep each boundary that keeps robustness >= minimum
 function passSearch(orders, seq, minRob, borderline, crossing) {
   const n = seq.length, need = Math.ceil(minRob * orders.length - 1e-9);
   const cuts = [];
@@ -67,7 +49,6 @@ function passSearch(orders, seq, minRob, borderline, crossing) {
   return cuts;
 }
 
-// Algorithm 1: seeds are the median-rank order and each context's ranking; every seed runs; highest informativeness wins
 function search({ orders, minRobustness, borderline, crossing, tau = Infinity }) {
   const n = orders[0].length;
   const mean = new Float64Array(n), ranks = Array.from({ length: n }, () => []);
@@ -84,14 +65,12 @@ function search({ orders, minRobustness, borderline, crossing, tau = Infinity })
   return { ...describe(orders, best.seq, best.r), informativeness: best.I, method: best.method };
 }
 
-// tiers, crossers, and per-context moves of tier boundaries r.b over the entity sequence seq
 function describe(orders, seq, r) {
   const C = orders.length, n = seq.length;
   const tiers = [];
   for (let t = 0; t + 1 < r.b.length; t++) tiers.push(seq.slice(r.b[t], r.b[t + 1]));
   const crossers = {};
   for (const [e, dirs] of r.jumpers) crossers[e] = [...dirs].sort().join('');
-  // per context: entities outside their tier, with the tier they landed in (for the F grid tooltips)
   const tierOf = new Int32Array(n), bandOf = new Int32Array(n);
   tiers.forEach((t, i) => t.forEach(e => { tierOf[e] = i; }));
   for (let t = 0; t + 1 < r.b.length; t++) for (let p = r.b[t]; p < r.b[t + 1]; p++) bandOf[p] = t;
@@ -99,7 +78,6 @@ function describe(orders, seq, r) {
   return { tiers, status: r.status, crossers, moved, held: r.held, strict: r.strict, C, n };
 }
 
-// a pinned tiering: no search, only where the given tiers hold under the given tolerances
 function evaluateFixed({ orders, tiers, borderline, crossing }) {
   const seq = tiers.flat(), cuts = [];
   let p = 0; tiers.slice(0, -1).forEach(t => cuts.push(p += t.length));

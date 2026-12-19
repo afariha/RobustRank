@@ -1,5 +1,3 @@
-// Guide mode: a step-by-step tour that highlights one part of the page at a time.
-// Opens from the Guide button, and once on a visitor's first visit.
 (function () {
   const STEPS = [
     { target: '.about', title: 'Welcome to RobustRank',
@@ -32,7 +30,7 @@
       window.addEventListener('scroll', place, true);
       document.addEventListener('keydown', onKey);
     }
-    try { localStorage.setItem(SEEN_KEY, '1'); } catch (e) { /* storage may be unavailable */ }
+    try { localStorage.setItem(SEEN_KEY, '1'); } catch (e) {}
     show(i);
   }
 
@@ -65,11 +63,10 @@
     const el = document.querySelector(s.target);
     if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     place();
-    setTimeout(place, 350);   // after smooth scrolling
+    setTimeout(place, 350);
     card.querySelector('.guide-next').focus({ preventScroll: true });
   }
 
-  // highlight the target and put the card beside it, below it, or above it, whichever fits
   function place() {
     if (!box || step < 0) return;
     const el = document.querySelector(STEPS[step].target);
@@ -77,19 +74,18 @@
     const r = el.getBoundingClientRect(), pad = 6, W = window.innerWidth, H = window.innerHeight;
     Object.assign(box.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px' });
     const cw = card.offsetWidth, ch = card.offsetHeight, gap = 14;
-    const wide = r.width > W * 0.5;   // wide targets get the card below or above, narrow ones beside
+    const wide = r.width > W * 0.5;
     let x, y;
     if (!wide && r.right + gap + cw <= W - 8) { x = r.right + gap; y = r.top; }
     else if (!wide && r.left - gap - cw >= 8) { x = r.left - gap - cw; y = r.top; }
     else if (r.bottom + gap + ch <= H - 8) { x = r.left; y = r.bottom + gap; }
     else if (r.top - gap - ch >= 8) { x = r.left; y = r.top - gap - ch; }
-    else { x = r.right - cw - 8; y = r.top + 8; }   // inside the target's top-right corner
+    else { x = r.right - cw - 8; y = r.top + 8; }
     card.style.left = Math.max(8, Math.min(x, W - cw - 8)) + 'px';
     card.style.top = Math.max(8, Math.min(y, H - ch - 8)) + 'px';
   }
 
   document.getElementById('guideBtn').addEventListener('click', () => open(0));
-  // first visit: open once the first result is on screen
   let seen = false;
   try { seen = localStorage.getItem(SEEN_KEY) === '1'; } catch (e) { seen = true; }
   if (!seen) {

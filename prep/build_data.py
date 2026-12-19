@@ -1,11 +1,3 @@
-"""Build the compact JSON datasets used by the RobustRank web app.
-
-Usage:
-    python prep/build_data.py [raw-data-folder] [dataset ...]
-<raw-data-folder> holds CSrankings/, BRFSS/, CDC_Obesity/, UN_LifeExpectancy/ and Eurostat/
-(default: data/raw/ in this repository, which git ignores). Output goes to data/ in this repository.
-Eurostat data is downloaded from the public Eurostat API (no key needed).
-"""
 import json, re, os, sys, urllib.request
 import numpy as np
 import pandas as pd
@@ -23,7 +15,7 @@ def dump(name, obj):
     print(f'{name}: {os.path.getsize(path) / 1e6:.2f} MB')
 
 
-# ---------------------------------------------------------------- CSRankings
+# CSRankings
 def csrankings():
     R = os.path.join(ROOT, 'CSrankings')
     cfg = open(os.path.join(R, 'src', 'config.ts')).read()
@@ -43,8 +35,7 @@ def csrankings():
     d = d[d.ar.isin(areas)]
     d['tier'] = np.where(d.area.isin(next_tier), 1, 0)
     rank = d[d.year.between(2011, 2024)].groupby('dept').adjustedcount.sum().reindex(sorted(d.dept.unique()), fill_value=0)
-    order = list(rank.sort_values(ascending=False, kind='stable').index)   # by adjusted pubs 2011-2024 (top-N basis)
-    # keep the top 200 US departments and the top 500 worldwide, in worldwide order
+    order = list(rank.sort_values(ascending=False, kind='stable').index)
     top_us = set([x for x in order if country.get(x) == 'us'][:200])
     ents = [x for i, x in enumerate(order) if i < 500 or x in top_us]
     d = d[d.dept.isin(ents)]
@@ -57,14 +48,14 @@ def csrankings():
                              'nextTierVenues': sorted(next_tier)})
 
 
-# ---------------------------------------------------------------- CDC BRFSS respondents
+# CDC BRFSS respondents
 def brfss():
     df = pd.read_parquet(os.path.join(ROOT, 'BRFSS', 'brfss_2011_2025.parquet'))
     total_rows = len(df)
     dims = {'sex': ['Female', 'Male'], 'age_group': ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'],
             'education': ['Less than high school', 'High school graduate', 'Some college', 'College graduate'],
             'income': ['<15k', '15-25k', '25-35k', '35-50k', '50k+']}
-    for k, vals in dims.items():                       # last index = unknown (counted only when the axis is All)
+    for k, vals in dims.items():
         df[k + '_i'] = df[k].map({v: i for i, v in enumerate(vals)}).fillna(len(vals)).astype(int)
     states = sorted(df.state.unique())
     df['s_i'] = df.state.map({s: i for i, s in enumerate(states)})
@@ -81,7 +72,7 @@ def brfss():
     dump('brfss.json', {'entities': states, 'years': list(range(2011, 2026)), 'dims': dims, 'cells': cells, 'totalRows': total_rows})
 
 
-# ---------------------------------------------------------------- CDC Nutrition, Physical Activity & Obesity (state summaries)
+# CDC Nutrition, Physical Activity & Obesity
 def npao():
     t = pd.read_csv(os.path.join(ROOT, 'CDC_Obesity', 'nutrition_physical_activity_obesity_brfss.csv'), low_memory=False)
     total_rows = len(t)
@@ -102,12 +93,12 @@ def npao():
                        'groups': [{'category': c, 'label': s} for c, s in groups], 'cells': cells, 'rows': rows, 'totalRows': total_rows})
 
 
-# ---------------------------------------------------------------- UN life expectancy (Our World in Data)
+# UN life expectancy (Our World in Data)
 def unle():
     parts = []
     for sx in ['female', 'male']:
         t = pd.read_csv(os.path.join(ROOT, 'UN_LifeExpectancy', f'remaining-life-expectancy-at-different-ages-{sx}s.csv'))
-        t = t[t.code.astype(str).str.fullmatch(r'[A-Z]{3}') | (t.code == 'OWID_KOS')]   # countries only (no regions or income groups)
+        t = t[t.code.astype(str).str.fullmatch(r'[A-Z]{3}') | (t.code == 'OWID_KOS')]
         long = t.melt(id_vars=['entity', 'code', 'year'], var_name='col', value_name='le').dropna()
         long['age'] = long.col.str.extract(r'age_(\d+)').astype(int)
         long['sex'] = 0 if sx == 'female' else 1
@@ -121,10 +112,10 @@ def unle():
     dump('unle.json', {'entities': ents, 'years': list(range(1990, 2024)), 'ages': ages, 'cells': cells, 'totalRows': total_rows})
 
 
-# ---------------------------------------------------------------- Eurostat unemployment
+# Eurostat unemployment
 def eurostat():
     url = 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/une_rt_a?format=JSON&lang=EN&unit=PC_ACT&sinceTimePeriod=2005'
-    cache = os.path.join(ROOT, 'Eurostat', 'une_rt_a.json')   # fetched with: curl -o data/raw/Eurostat/une_rt_a.json "<url>"
+    cache = os.path.join(ROOT, 'Eurostat', 'une_rt_a.json')
     if os.path.exists(cache):
         d = json.load(open(cache))
     else:
@@ -148,6 +139,6 @@ def eurostat():
 
 
 if __name__ == '__main__':
-    only = sys.argv[2:]   # optional dataset names, e.g. unle
+    only = sys.argv[2:]
     for f in [csrankings, brfss, npao, unle, eurostat]:
         if not only or f.__name__ in only: f()
